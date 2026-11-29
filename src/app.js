@@ -52,16 +52,37 @@ const series = [
   { label: "EAR", data: [], borderColor: "#8ee9c3", borderWidth: 2, pointRadius: 0 },
   { label: "MAR", data: [], borderColor: "#f8bf83", borderWidth: 2, pointRadius: 0 },
 ];
+const CHART_WINDOW_SECONDS = 30;
+const CHART_TICK_SECONDS = 5;
 const chart = new window.Chart(byId("chart"), {
   type: "line",
   data: { datasets: series },
   options: {
     animation: false, responsive: true, maintainAspectRatio: false,
     parsing: false, normalized: true,
-    plugins: { legend: { labels: { color: "#a0b0b5", usePointStyle: true, boxWidth: 8 } } },
+    plugins: {
+      legend: { labels: { color: "#a0b0b5", usePointStyle: true, boxWidth: 8 } },
+      tooltip: {
+        callbacks: {
+          title: ([point]) => point ? `${point.parsed.x.toFixed(1)} s` : "",
+          label: ({ dataset, parsed }) => `${dataset.label}: ${format(parsed.y, 3)}`,
+        },
+      },
+    },
     scales: {
-      x: { type: "linear", min: 0, max: 30, grid: { color: "#2a373c" }, ticks: { color: "#a0b0b5", callback: (v) => v + " s" } },
-      y: { min: 0, suggestedMax: .55, grid: { color: "#2a373c" }, ticks: { color: "#a0b0b5" } },
+      x: {
+        type: "linear", min: 0, max: CHART_WINDOW_SECONDS,
+        grid: { color: "#2a373c" },
+        ticks: { color: "#a0b0b5", maxRotation: 0, callback: (value) => `${value} s` },
+        afterBuildTicks(scale) {
+          const first = Math.ceil(scale.min / CHART_TICK_SECONDS) * CHART_TICK_SECONDS;
+          scale.ticks = [];
+          for (let value = first; value <= scale.max; value += CHART_TICK_SECONDS) {
+            scale.ticks.push({ value });
+          }
+        },
+      },
+      y: { min: 0, suggestedMax: .6, grid: { color: "#2a373c" }, ticks: { color: "#a0b0b5" } },
     },
   },
 });
@@ -252,7 +273,7 @@ function clearSession() {
   cancelCalibration();
   for (const dataset of series) dataset.data.length = 0;
   chart.options.scales.x.min = 0;
-  chart.options.scales.x.max = 30;
+  chart.options.scales.x.max = CHART_WINDOW_SECONDS;
   chart.update("none");
   renderMetrics(null, null);
 }
@@ -369,13 +390,15 @@ function plotAndLog(now, metrics, status, cost) {
   if (now - lastSample < 195) return;
   lastSample = now;
   const seconds = (now - sessionStart) / 1000;
-  const max = Math.max(30, seconds);
+  const max = Math.max(CHART_WINDOW_SECONDS, seconds);
+  const min = max - CHART_WINDOW_SECONDS;
   for (const [index, key] of ["ear", "mar"].entries()) {
     const values = series[index].data;
     values.push({ x: seconds, y: metrics?.[key] ?? null });
-    while (values[0]?.x < max - 30) values.shift();
+    // Keep one point before the edge so the line reaches the window boundary.
+    while (values[1]?.x <= min) values.shift();
   }
-  chart.options.scales.x.min = max - 30;
+  chart.options.scales.x.min = min;
   chart.options.scales.x.max = max;
   chart.update("none");
   samples.push({

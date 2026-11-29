@@ -125,6 +125,18 @@ try {
   const parkedTones = await page.evaluate(() => window.alertToneStarts);
   await page.waitForTimeout(750);
   assert.equal(await page.evaluate(() => window.alertToneStarts), parkedTones);
+  await page.waitForFunction(() => window.Chart.getChart("chart").scales.x.max > 30.5);
+  const timeAxis = await page.evaluate(() => {
+    const { min, max, ticks } = window.Chart.getChart("chart").scales.x;
+    return { min, max, ticks: ticks.map(({ value, label }) => ({ value, label })) };
+  });
+  assert.ok(Math.abs(timeAxis.max - timeAxis.min - 30) < 1e-9);
+  assert.ok(timeAxis.ticks.length >= 5);
+  for (const [index, { value, label }] of timeAxis.ticks.entries()) {
+    assert.equal(label, `${value} s`);
+    assert.equal(value % 5, 0);
+    if (index) assert.equal(value - timeAxis.ticks[index - 1].value, 5);
+  }
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   assert.equal(await page.locator("#video").evaluate((element) => element.srcObject), null);
   assert.equal(await page.locator("#tracking").textContent(), "Offline");
