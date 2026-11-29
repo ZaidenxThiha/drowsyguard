@@ -115,7 +115,7 @@ export class AttentionDetector {
     const high = valid >= 15_000 && perclos >= (this.#highPerclos ? 0.16 : 0.2);
     if (high && !this.#highPerclos) events.push("perclos");
     this.#highPerclos = high;
-    return { events, alerts, perclos, valid, highPerclos: high };
+    return { events, alerts, perclos, valid, highPerclos: high, yawning: this.#episodes.get("yawn")?.fired ?? false };
   }
 }
 

@@ -141,6 +141,31 @@ function stopAlertSound() {
   nextToneAt = 0;
 }
 
+function updateSignal(key, label, state = "idle") {
+  const tile = byId(`signal-${key}`);
+  if (tile.dataset.state !== state) tile.dataset.state = state;
+  const detail = tile.querySelector("small");
+  if (detail.textContent !== label) detail.textContent = label;
+}
+
+function renderSignals(status) {
+  updateSignal("face", lastTracking ? "Detected" : source ? "Searching" : "Offline",
+    lastTracking ? "good" : source ? "pending" : "idle");
+  updateSignal("calibration", calibration ? "In progress" : neutral ? "Ready" : "Not set",
+    calibration ? "pending" : neutral ? "good" : "idle");
+
+  const monitoring = lastTracking && !calibration && status;
+  for (const [tile, rule] of [["eyes", "eyeClosure"], ["away", "lookingAway"], ["down", "headDown"]]) {
+    const active = monitoring && status.alerts.includes(rule);
+    updateSignal(tile, active ? "Alert" : monitoring ? "Clear" : "—", active ? "alert" : "idle");
+  }
+  const yawning = monitoring && status.yawning;
+  updateSignal("yawn", yawning ? "Detected" : monitoring ? "Clear" : "—", yawning ? "pending" : "idle");
+  const history = monitoring && status.valid >= 15_000;
+  updateSignal("history", history ? (status.perclos * 100).toFixed(1) + "%" : monitoring ? "Collecting" : "—",
+    monitoring && status.highPerclos ? "alert" : "idle");
+}
+
 function renderMetrics(metrics, status) {
   byId("ear").textContent = format(metrics?.ear, 3);
   byId("mar").textContent = format(metrics?.mar, 3);
@@ -187,6 +212,7 @@ function stop(message = "Offline", error = "") {
   showNotice(error);
   showTracking(message, error ? "warn" : "idle");
   renderMetrics(null, null);
+  renderSignals();
 }
 
 function clearSession() {
@@ -428,6 +454,7 @@ function frame(browserTime, metadata) {
     landmarks && !status.alerts.length ? "good" : "warn");
   showNotice(status.alerts.map((key) => EVENT_LABELS[key]).join(" · "));
   updateAlertSound(status.alerts);
+  renderSignals(status);
   draw(landmarks, width, height);
   if (browserTime - lastDisplay >= 95) {
     lastDisplay = browserTime;

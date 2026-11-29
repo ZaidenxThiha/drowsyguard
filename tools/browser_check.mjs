@@ -42,6 +42,7 @@ try {
   await page.getByRole("button", { name: "Try sample" }).click();
   await page.waitForFunction(() => Number(document.getElementById("ear").textContent) > 0);
   await page.waitForFunction(() => /°$/.test(document.getElementById("yaw").textContent));
+  assert.equal(await page.locator("#signal-face").getAttribute("data-state"), "good");
   await page.locator("#mesh").uncheck();
   assert.equal(await page.locator("#overlay").evaluate((c) => c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some(Boolean)), false);
   await page.locator("#mesh").check();
@@ -74,11 +75,13 @@ try {
   await page.locator("#calibrate").click();
   await page.waitForFunction(() => document.getElementById("calibration-info").textContent.includes("Calibration complete"), null, { timeout: 20_000 });
   const earThreshold = page.locator("#earThreshold");
+  assert.equal(await page.locator("#signal-calibration").getAttribute("data-state"), "good");
   const initialTones = await page.evaluate(() => window.alertToneStarts);
   await earThreshold.fill("0.65");
   await earThreshold.press("Tab");
   await page.waitForFunction(() => document.getElementById("notice").textContent.includes("Prolonged eye closure"));
   await page.waitForFunction((count) => window.alertToneStarts >= count + 3, initialTones);
+  assert.equal(await page.locator("#signal-eyes").getAttribute("data-state"), "alert");
   await page.waitForFunction(() => document.getElementById("perclos-card").classList.contains("high-perclos"), null, { timeout: 25_000 });
   await page.locator("#sound").uncheck();
   const mutedTones = await page.evaluate(() => window.alertToneStarts);
@@ -92,11 +95,13 @@ try {
   await page.locator("#notice").waitFor({ state: "hidden", timeout: 1500 });
   assert.equal(await page.locator("#perclos-card").evaluate((element) => element.classList.contains("high-perclos")), true);
   const clearedTones = await page.evaluate(() => window.alertToneStarts);
+  assert.equal(await page.locator("#signal-eyes small").textContent(), "Clear");
   await page.waitForTimeout(1600);
   assert.equal(await page.evaluate(() => window.alertToneStarts), clearedTones);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   assert.equal(await page.locator("#video").evaluate((element) => element.srcObject), null);
   assert.equal(await page.locator("#tracking").textContent(), "Offline");
+  assert.equal(await page.locator("#signal-face small").textContent(), "Offline");
 
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
