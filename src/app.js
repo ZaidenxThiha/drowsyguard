@@ -9,6 +9,12 @@ const video = byId("video");
 const overlay = byId("overlay");
 const ctx = overlay.getContext("2d");
 const settings = { ...DEFAULTS };
+const drivingMode = byId("driving-mode");
+const warningLabels = {
+  lookingAway: "Attention warning · Looking away",
+  headDown: "Distraction warning · Head down",
+  eyeClosure: "Urgent warning · Prolonged eye closure",
+};
 const axes = ["pitch", "yaw", "roll"];
 const target = (path) => new URL(path, document.baseURI).href;
 const format = (value, places = 0) => Number.isFinite(value) ? value.toFixed(places) : "—";
@@ -20,7 +26,7 @@ let engine;
 let model;
 let audio;
 let tone;
-const ALERT_REPEAT_SECONDS = .75;
+let urgentSound = false;
 let nextToneAt = 0;
 let stream;
 let objectURL;
@@ -66,9 +72,10 @@ function showTracking(text, tone = "idle") {
   element.dataset.tone = tone;
 }
 
-function showNotice(message = "") {
+function showNotice(message = "", urgent = false) {
   const element = byId("notice");
   if (element.textContent !== message) element.textContent = message;
+  if (element.dataset.urgent !== String(urgent)) element.dataset.urgent = String(urgent);
   element.hidden = !message;
 }
 
@@ -101,10 +108,10 @@ function prepareAudio() {
   } catch { /* Visual alerts still work. */ }
 }
 
-function beep(start) {
+function beep(start, urgent) {
   const oscillator = audio.createOscillator();
   const gain = audio.createGain();
-  oscillator.frequency.value = 760;
+  oscillator.frequency.value = urgent ? 980 : 760;
   gain.gain.setValueAtTime(0.0001, start);
   gain.gain.exponentialRampToValueAtTime(.12, start + .025);
   gain.gain.exponentialRampToValueAtTime(.0001, start + .24);
@@ -129,16 +136,22 @@ function updateAlertSound(alerts) {
     stopAlertSound();
     return;
   }
+  const urgent = alerts.includes("eyeClosure");
+  if (urgent !== urgentSound) {
+    stopAlertSound();
+    urgentSound = urgent;
+  }
   const now = audio.currentTime;
   if (now < nextToneAt) return;
   stopTone();
-  beep(now);
-  nextToneAt = now + ALERT_REPEAT_SECONDS;
+  beep(now, urgent);
+  nextToneAt = now + (urgent ? .4 : .75);
 }
 
 function stopAlertSound() {
   stopTone();
   nextToneAt = 0;
+  urgentSound = false;
 }
 
 function updateSignal(key, label, state = "idle") {
@@ -157,7 +170,9 @@ function renderSignals(status) {
   const monitoring = lastTracking && !calibration && status;
   for (const [tile, rule] of [["eyes", "eyeClosure"], ["away", "lookingAway"], ["down", "headDown"]]) {
     const active = monitoring && status.alerts.includes(rule);
-    updateSignal(tile, active ? "Alert" : monitoring ? "Clear" : "—", active ? "alert" : "idle");
+    const label = active ? (rule === "eyeClosure" ? "Urgent" : "Alert")
+      : source && drivingMode.value === "parked" ? "Paused" : monitoring ? "Clear" : "—";
+    updateSignal(tile, label, active ? "alert" : "idle");
   }
   const yawning = monitoring && status.yawning;
   updateSignal("yawn", yawning ? "Detected" : monitoring ? "Clear" : "—", yawning ? "pending" : "idle");
@@ -218,6 +233,7 @@ function stop(message = "Offline", error = "") {
 function clearSession() {
   geometric = new PoseFromLandmarks({ model3D: model });
   detector = new AttentionDetector();
+  detector.setDriving(drivingMode.value === "moving");
   neutral = null;
   filtered = null;
   previousMediaTime = undefined;
@@ -452,7 +468,7 @@ function frame(browserTime, metadata) {
   for (const key of status.events) logEvent(now, key);
   showTracking(landmarks ? (status.alerts.length ? "Attention alert" : "Face tracked") : "Face not found",
     landmarks && !status.alerts.length ? "good" : "warn");
-  showNotice(status.alerts.map((key) => EVENT_LABELS[key]).join(" · "));
+  showNotice(status.alerts.map((key) => warningLabels[key]).join(" · "), status.alerts.includes("eyeClosure"));
   updateAlertSound(status.alerts);
   renderSignals(status);
   draw(landmarks, width, height);
@@ -473,6 +489,16 @@ byId("file").addEventListener("change", (event) => {
   if (file) void start("file", file);
 });
 byId("stop").addEventListener("click", () => stop());
+drivingMode.addEventListener("change", () => {
+  const moving = drivingMode.value === "moving";
+  detector.setDriving(moving);
+  if (moving && source) prepareAudio();
+  stopAlertSound();
+  if (!source) return;
+  showNotice();
+  if (lastTracking) showTracking("Face tracked", "good");
+  renderSignals();
+});
 const feed = byId("feed-card");
 const fullView = byId("full-view");
 

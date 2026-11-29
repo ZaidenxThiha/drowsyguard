@@ -54,6 +54,7 @@ const RULES = [
 ];
 
 export class AttentionDetector {
+  #driving = true;
   #last = null;
   #intervals = [];
   #episodes = new Map();
@@ -64,6 +65,12 @@ export class AttentionDetector {
   interrupt() {
     this.#last = null;
     this.#episodes.clear();
+  }
+
+  setDriving(driving) {
+    if (this.#driving === driving) return;
+    this.#driving = driving;
+    this.interrupt();
   }
 
   update(time, metrics, settings = DEFAULTS) {
@@ -100,7 +107,7 @@ export class AttentionDetector {
           episode = { start: time, fired: false };
           this.#episodes.set(rule.key, episode);
         }
-        if (time - episode.start >= rule.duration
+        if ((this.#driving || rule.key === "yawn") && time - episode.start >= rule.duration
           && (episode.fired || !rule.confirm || rule.confirm(metrics, settings))) {
           if (!episode.fired) {
             events.push(rule.key);

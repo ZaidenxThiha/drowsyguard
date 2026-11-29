@@ -89,9 +89,16 @@ try {
   await page.getByRole("button", { name: "Exit full view" }).click();
   await page.getByRole("button", { name: "Full view", exact: true }).waitFor();
   const initialTones = await page.evaluate(() => window.alertToneStarts);
+  const drivingMode = page.getByLabel("Vehicle mode");
+  assert.equal(await drivingMode.inputValue(), "parked");
   await earThreshold.fill("0.65");
   await earThreshold.press("Tab");
-  await page.waitForFunction(() => document.getElementById("notice").textContent.includes("Prolonged eye closure"));
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator("#signal-eyes small").textContent(), "Paused");
+  assert.equal(await page.locator("#notice").isHidden(), true);
+  assert.equal(await page.evaluate(() => window.alertToneStarts), initialTones);
+  await drivingMode.selectOption("moving");
+  await page.waitForFunction(() => document.getElementById("notice").textContent.includes("Urgent warning · Prolonged eye closure"));
   await page.waitForFunction((count) => window.alertToneStarts >= count + 3, initialTones);
   assert.equal(await page.locator("#signal-eyes").getAttribute("data-state"), "alert");
   await page.waitForFunction(() => document.getElementById("perclos-card").classList.contains("high-perclos"), null, { timeout: 25_000 });
@@ -110,6 +117,14 @@ try {
   assert.equal(await page.locator("#signal-eyes small").textContent(), "Clear");
   await page.waitForTimeout(1600);
   assert.equal(await page.evaluate(() => window.alertToneStarts), clearedTones);
+  await earThreshold.fill("0.65");
+  await earThreshold.press("Tab");
+  await page.locator('#notice[data-urgent="true"]').waitFor({ state: "visible" });
+  await drivingMode.selectOption("parked");
+  assert.equal(await page.locator("#notice").isHidden(), true);
+  const parkedTones = await page.evaluate(() => window.alertToneStarts);
+  await page.waitForTimeout(750);
+  assert.equal(await page.evaluate(() => window.alertToneStarts), parkedTones);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   assert.equal(await page.locator("#video").evaluate((element) => element.srcObject), null);
   assert.equal(await page.locator("#tracking").textContent(), "Offline");
@@ -128,7 +143,7 @@ try {
     await page.screenshot({ path: join(process.env.SCREENSHOT_DIR, "mobile.png"), fullPage: true });
   }
   assert.deepEqual(errors, []);
-  console.log("Chrome passed sample playback, upload, overlay, mirror, CSV export, fake camera, calibration, repeating alarm, mute, alert clearing, stop and mobile layout.");
+  console.log("Chrome passed camera, calibration, full view, parked alarm suppression, urgent alarm, mute, alert clearing, CSV and mobile layout checks.");
 } finally {
   await browser?.close();
   server.close();

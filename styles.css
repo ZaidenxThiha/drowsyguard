@@ -56,6 +56,8 @@ body:has(.feed-card.expanded) { overflow: hidden; }
 body:has(.feed-card.expanded) :is(.topbar, .intro, .dashboard > :not(.feed-card), .footer) { visibility: hidden; }
 .feed-card:is(:fullscreen, .expanded) .viewport { aspect-ratio: auto; }
 .feed-controls { display: flex; gap: 8px; flex-wrap: wrap; padding: 13px 16px; }
+.driving-mode { display: inline-flex; align-items: center; gap: 8px; margin-inline-start: auto; color: var(--muted); font-size: .79rem; }
+.notice[data-urgent="true"] { background: #451e25; border-color: #d26c75; color: #ffe2e5; }
 .button { position: relative; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 8px; min-height: 38px; padding: 6px 13px; font-weight: 650; font-size: .84rem; white-space: nowrap; }
 .primary { background: var(--mint); color: #0e2c21; }
 .primary:hover { background: #a9f5d4; }

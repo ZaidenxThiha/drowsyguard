@@ -16,6 +16,34 @@ test("a long frame gap restarts closure timing and contributes zero PERCLOS time
   assert.deepEqual(later.events, []);
 });
 
+test("parked mode suppresses all driving warnings while monitoring facial cues", () => {
+  const detector = new AttentionDetector();
+  detector.setDriving(false);
+  const frame = { ear: .1, mar: .5, yaw: 30, pitch: 30 };
+  const events = [];
+  for (let time = 0; time <= 16_000; time += 100) {
+    const result = detector.update(time, frame);
+    assert.deepEqual(result.alerts, []);
+    events.push(...result.events);
+  }
+  assert.deepEqual(events, ["yawn", "perclos"]);
+});
+
+test("moving starts a fresh timer and parking clears active warnings", () => {
+  const detector = new AttentionDetector();
+  const frame = { ear: .1, mar: .12, yaw: 30, pitch: 30 };
+  detector.setDriving(false);
+  for (let time = 0; time < 2000; time += 100) detector.update(time, frame);
+  detector.setDriving(true);
+  for (let time = 2000; time < 3000; time += 100) {
+    assert.deepEqual(detector.update(time, frame).alerts, []);
+  }
+  assert.deepEqual(detector.update(3000, frame).alerts, ["lookingAway", "headDown"]);
+  assert.deepEqual(detector.update(3250, frame).alerts, ["eyeClosure", "lookingAway", "headDown"]);
+  detector.setDriving(false);
+  assert.deepEqual(detector.update(3300, frame).alerts, []);
+});
+
 test("calibration uses medians and rejects implausible open-eye baselines", () => {
   const open = { ear: .3, mar: .12, yaw: 4, pitch: -1, roll: 0 };
   const result = calibrationFrom([open, open, { ...open, ear: .1, mar: .9, yaw: 20 }]);
