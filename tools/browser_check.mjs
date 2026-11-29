@@ -81,6 +81,13 @@ try {
   await page.waitForFunction(() => document.getElementById("calibration-info").textContent.includes("Calibration complete"), null, { timeout: 20_000 });
   const earThreshold = page.locator("#earThreshold");
   assert.equal(await page.locator("#signal-calibration").getAttribute("data-state"), "good");
+  const normalFeed = await page.locator("#viewport").boundingBox();
+  await page.getByRole("button", { name: "Full view", exact: true }).click();
+  await page.getByRole("button", { name: "Exit full view" }).waitFor();
+  assert.ok((await page.locator("#viewport").boundingBox()).height > normalFeed.height);
+  assert.equal(await page.locator("#signal-face small").textContent(), "Detected");
+  await page.getByRole("button", { name: "Exit full view" }).click();
+  await page.getByRole("button", { name: "Full view", exact: true }).waitFor();
   const initialTones = await page.evaluate(() => window.alertToneStarts);
   await earThreshold.fill("0.65");
   await earThreshold.press("Tab");
@@ -110,6 +117,13 @@ try {
 
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.locator("#feed-card").evaluate((element) => { element.requestFullscreen = undefined; });
+  await page.getByRole("button", { name: "Full view", exact: true }).click();
+  await page.locator("#feed-card.expanded").waitFor();
+  assert.equal((await page.locator("#feed-card").boundingBox()).width, 390);
+  assert.equal(await strip.isVisible(), true);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Full view", exact: true }).waitFor();
   if (process.env.SCREENSHOT_DIR) {
     await page.screenshot({ path: join(process.env.SCREENSHOT_DIR, "mobile.png"), fullPage: true });
   }

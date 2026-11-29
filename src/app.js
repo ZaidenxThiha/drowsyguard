@@ -473,6 +473,38 @@ byId("file").addEventListener("change", (event) => {
   if (file) void start("file", file);
 });
 byId("stop").addEventListener("click", () => stop());
+const feed = byId("feed-card");
+const fullView = byId("full-view");
+
+function updateFullViewLabel() {
+  const expanded = document.fullscreenElement === feed || feed.classList.contains("expanded");
+  fullView.textContent = expanded ? "Exit full view" : "Full view";
+}
+
+function closeExpandedView() {
+  feed.classList.remove("expanded");
+  updateFullViewLabel();
+  fullView.focus();
+}
+
+fullView.addEventListener("click", async () => {
+  if (document.fullscreenElement === feed) {
+    await document.exitFullscreen();
+  } else if (feed.classList.contains("expanded")) {
+    closeExpandedView();
+  } else {
+    try {
+      await feed.requestFullscreen();
+    } catch {
+      feed.classList.add("expanded");
+      updateFullViewLabel();
+    }
+  }
+});
+document.addEventListener("fullscreenchange", updateFullViewLabel);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && feed.classList.contains("expanded")) closeExpandedView();
+});
 video.addEventListener("ended", () => { if (source) stop("Playback finished"); });
 video.addEventListener("error", () => {
   if (source) stop("Playback failed", "Try a different video file.");

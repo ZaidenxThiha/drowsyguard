@@ -42,6 +42,19 @@ h2 { font-size: 1rem; font-weight: 680; letter-spacing: -.015em; }
 .placeholder span { color: var(--muted); font-size: .86rem; }
 .focus-icon { display: grid; place-items: center; margin-bottom: 7px; border: 1px solid #3e6a5e; border-radius: 18px; width: 64px; height: 64px; background: #203b36; color: var(--mint); font-size: 2.35rem; }
 .notice { position: absolute; z-index: 2; bottom: 10px; left: 10px; right: 10px; width: fit-content; margin-inline: auto; border: 1px solid #ae7247; border-radius: 8px; background: #33251e; padding: 7px 13px; color: #ffd4b0; font-weight: 650; text-align: center; }
+.feed-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.feed-card:is(:fullscreen, .expanded) {
+  display: grid;
+  grid-template-rows: auto auto minmax(140px, 1fr) auto;
+  border: 0;
+  border-radius: 0;
+  overflow: auto;
+  background: var(--panel);
+}
+.feed-card.expanded { position: fixed; inset: 0; z-index: 10; }
+body:has(.feed-card.expanded) { overflow: hidden; }
+body:has(.feed-card.expanded) :is(.topbar, .intro, .dashboard > :not(.feed-card), .footer) { visibility: hidden; }
+.feed-card:is(:fullscreen, .expanded) .viewport { aspect-ratio: auto; }
 .feed-controls { display: flex; gap: 8px; flex-wrap: wrap; padding: 13px 16px; }
 .button { position: relative; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 8px; min-height: 38px; padding: 6px 13px; font-weight: 650; font-size: .84rem; white-space: nowrap; }
 .primary { background: var(--mint); color: #0e2c21; }

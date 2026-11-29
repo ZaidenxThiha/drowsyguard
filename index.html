@@ -23,10 +23,13 @@
       <button class="button secondary" id="export" disabled>Export session CSV</button>
     </section>
     <div class="dashboard">
-      <section class="card feed-card" aria-labelledby="feed-heading">
+      <section class="card feed-card" id="feed-card" aria-labelledby="feed-heading">
         <div class="card-head">
           <h2 id="feed-heading">Camera feed</h2>
-          <span class="status" id="tracking" role="status" data-tone="idle">Offline</span>
+          <div class="feed-actions">
+            <span class="status" id="tracking" role="status" data-tone="idle">Offline</span>
+            <button class="button secondary" id="full-view" type="button" aria-controls="feed-card">Full view</button>
+          </div>
         </div>
         <ul class="signal-strip" aria-label="Live monitoring indicators">
           <li class="signal" id="signal-face" data-state="idle">
