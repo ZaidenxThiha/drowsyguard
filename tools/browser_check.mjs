@@ -38,6 +38,11 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(url);
+  assert.match(await page.locator('link[rel="stylesheet"]').getAttribute("href"), /styles\.css\?v=[a-f0-9]{12}$/);
+  const strip = page.locator(".signal-strip");
+  assert.equal(await strip.evaluate((element) => getComputedStyle(element).display), "grid");
+  assert.equal((await strip.locator("svg").first().boundingBox()).width, 34);
+
   assert.equal(await page.getByLabel("Look-away angle (°)").inputValue(), "18");
   await page.getByRole("button", { name: "Try sample" }).click();
   await page.waitForFunction(() => Number(document.getElementById("ear").textContent) > 0);
