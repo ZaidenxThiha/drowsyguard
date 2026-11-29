@@ -31,20 +31,25 @@ function outsideLookAwayAngle({ yaw, pitch }, limit) {
   return forward <= Math.cos(limit * RADIANS_PER_DEGREE);
 }
 
-function lookingAway(metrics, { yawThreshold }, fired) {
-  const limit = yawThreshold - (fired ? LOOK_AWAY_RELEASE_MARGIN_DEG : 0);
+function lookingAway(metrics, { yawThreshold }, episode) {
+  const limit = yawThreshold - (episode ? LOOK_AWAY_RELEASE_MARGIN_DEG : 0);
   return outsideLookAwayAngle(metrics.rawPose ?? metrics, limit)
-    && (fired || outsideLookAwayAngle(metrics, limit));
+    && (episode?.fired || outsideLookAwayAngle(metrics, limit));
 }
 
 const RULES = [
   { key: "eyeClosure", duration: 1250, active: eyesClosed },
   { key: "yawn", duration: 1000, active: (m, s) => m.mar >= s.marThreshold },
-  { key: "lookingAway", duration: 1000, active: lookingAway },
+  {
+    key: "lookingAway",
+    duration: 1000,
+    active: lookingAway,
+    confirm: (metrics, { yawThreshold }) => outsideLookAwayAngle(metrics, yawThreshold),
+  },
   {
     key: "headDown",
     duration: 1000,
-    active: (m, _settings, fired) => (m.rawPose ?? m).pitch >= 22 && (fired || m.pitch >= 22),
+    active: (m, _settings, episode) => (m.rawPose ?? m).pitch >= 22 && (episode?.fired || m.pitch >= 22),
   },
 ];
 
@@ -90,12 +95,13 @@ export class AttentionDetector {
     this.#last = { time, closed: eyesClosed(metrics, settings) };
     for (const rule of RULES) {
       let episode = this.#episodes.get(rule.key);
-      if (rule.active(metrics, settings, episode?.fired)) {
+      if (rule.active(metrics, settings, episode)) {
         if (!episode) {
           episode = { start: time, fired: false };
           this.#episodes.set(rule.key, episode);
         }
-        if (time - episode.start >= rule.duration) {
+        if (time - episode.start >= rule.duration
+          && (episode.fired || !rule.confirm || rule.confirm(metrics, settings))) {
           if (!episode.fired) {
             events.push(rule.key);
             if (rule.key === "yawn") this.yawns++;

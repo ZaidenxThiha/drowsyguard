@@ -36,6 +36,26 @@ test("look-away starts after one second and stays active until the head turns ba
   assert.deepEqual(detector.update(1200, { ...turn, pitch: -14 }).alerts, []);
 });
 
+test("look-away timing survives pose jitter around the trigger angle", () => {
+  const detector = new AttentionDetector();
+  const turn = { ear: .29, mar: .1, pitch: -13, yaw: 13 };
+  for (let time = 0; time < 1000; time += 100) {
+    const jitter = time % 200 ? { pitch: -12, yaw: 12 } : turn;
+    assert.deepEqual(detector.update(time, { ...turn, ...jitter }).events, []);
+  }
+  assert.deepEqual(detector.update(1000, turn).events, ["lookingAway"]);
+  assert.deepEqual(detector.update(1100, { ...turn, rawPose: { pitch: 0, yaw: 0 } }).alerts, []);
+});
+
+test("a brief turn followed by a below-threshold hold does not trigger look-away", () => {
+  const detector = new AttentionDetector();
+  const frame = { ear: .29, mar: .1, pitch: 0, yaw: 19 };
+  detector.update(0, frame);
+  for (let time = 100; time <= 1800; time += 100) {
+    assert.deepEqual(detector.update(time, { ...frame, yaw: 16 }).events, []);
+  }
+});
+
 test("a raw open-eye frame clears an active eye alert while rolling PERCLOS remains high", () => {
   const detector = new AttentionDetector();
   const open = { ear: .29, rawEar: .29, mar: .1, yaw: 0, pitch: 0 };

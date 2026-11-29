@@ -27,7 +27,7 @@ Open [http://127.0.0.1:4173](http://127.0.0.1:4173). The camera requires localho
 
 The alarm beeps every 0.75 seconds while prolonged eye closure, looking away, or head down remains active. It stops on the first tracked frame that shows all active conditions have cleared, even while the displayed values are still smoothing. The PERCLOS card shows eye closure over the previous 30 seconds and can remain highlighted silently after the eyes reopen.
 
-The look-away alert defaults to an 18° turn up, left, right, or diagonally upward held for one second. After calibration the angle is measured from your straight-ahead pose. The alert clears when you return within 15° at the default setting. You can change the trigger angle under **Settings → Look-away angle**. Sustained downward pitch uses the head-down rule.
+The look-away alert starts timing at an 18° turn up, left, right, or diagonally upward. Small fluctuations down to 15° preserve the timer. After one second, a smoothed reading at or above 18° confirms the alert. It clears when your head returns inside 15°. After calibration, the angle is measured from your straight-ahead pose. Adjust the trigger angle under **Settings → Look-away angle**. Sustained downward pitch uses the head-down rule.
 
 The 468-point overlay uses the canonical face surface. The MediaPipe task also predicts 10 iris points. Settings include thresholds, smoothing, mirrored display, sound, and a choice between MediaPipe's pose matrix and an independent seven-point geometric fit.
 
