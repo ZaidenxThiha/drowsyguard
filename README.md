@@ -36,6 +36,14 @@ The 468-point overlay uses the canonical face surface. The MediaPipe task also p
 
 ## Verification and evaluation
 
+## Lighting and landmark explanations
+
+The lighting status beneath the camera controls checks a small face bounding-box crop four times per second. If tracking is lost, it checks the central video region instead. Sustained mean image brightness below 40/255 shows a low-light warning after one second; recovery requires brightness at least 55/255 for one second. These are camera-dependent heuristic values, not lux measurements or a guarantee of landmark accuracy. Backlighting, exposure and face appearance can affect the result. The warning does not suppress attention alerts or calibration.
+
+Enable **Explain facial landmarks** below the feed to highlight the eye distances in cyan and inner mouth distances in orange, with MediaPipe point IDs. The panel shows pixel-distance substitutions for each eye's EAR, the mean EAR, MAR and the current thresholds. The explanation uses raw measurements, so it may differ slightly from the smoothed dashboard. It also works with Face mesh disabled. Stop clears live calculations; Reset defaults switches explanation mode off.
+
+## Running verification
+
 ```sh
 npm test
 npm run verify:web    # Chrome or Chromium and FFmpeg required
@@ -61,3 +69,5 @@ The benchmark scripts record one timing and face-presence result per frame. Brow
 - [MediaPipe Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker) and [canonical face mesh](https://github.com/google-ai-edge/mediapipe/tree/master/mediapipe/modules/face_geometry/data), Google.
 - [Chart.js](https://www.chartjs.org/), under the MIT license. See its bundled license.
 - Portrait fixtures adapted from NASA's photo of Eileen Collins as distributed in [scikit-image's example data](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.astronaut). See [fixture details](test_videos/README.md).
+
+Tracking loss lasting two seconds shows a visual warning above the video. It clears immediately when a face is found and resets on Stop or source changes. Brief losses do not warn. This warning is independent of Parked mode and does not sound a drowsiness alarm.

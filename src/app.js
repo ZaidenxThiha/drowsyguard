@@ -2,12 +2,22 @@ import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import { AttentionDetector, calibrationFrom, DEFAULTS, EVENT_LABELS } from "./core/detector.js";
 import { poseSigns, wrapDegrees } from "./core/geometry.js";
 import { computeMetrics } from "./core/metrics.js";
+import { TrackingMonitor } from "./core/tracking.js";
+import { LANDMARKS } from "./core/landmarks.js";
+import { meanLuma, LightingMonitor } from "./core/lighting.js";
 import { angleFromPoseMatrix, buildFaceModel, PoseFromLandmarks } from "./core/pose.js";
 
 const byId = (id) => document.getElementById(id);
 const video = byId("video");
 const overlay = byId("overlay");
 const ctx = overlay.getContext("2d");
+const lightCanvas = document.createElement("canvas");
+lightCanvas.width = lightCanvas.height = 32;
+const lightContext = lightCanvas.getContext("2d", { willReadFrequently: true });
+const lighting = new LightingMonitor();
+const tracking = new TrackingMonitor();
+let lastLighting = -Infinity;
+let latestLandmarks;
 const settings = { ...DEFAULTS };
 const drivingMode = byId("driving-mode");
 const warningLabels = {
@@ -183,6 +193,7 @@ function updateSignal(key, label, state = "idle") {
 }
 
 function renderSignals(status) {
+  byId("mode-guidance").hidden = drivingMode.value !== "parked";
   updateSignal("face", lastTracking ? "Detected" : source ? "Searching" : "Offline",
     lastTracking ? "good" : source ? "pending" : "idle");
   updateSignal("calibration", calibration ? "In progress" : neutral ? "Ready" : "Not set",
@@ -226,6 +237,15 @@ function stop(message = "Offline", error = "") {
   source = null;
   updateAlertSound([]);
   lastTracking = false;
+  tracking.reset();
+  byId("tracking-warning").hidden = true;
+  latestLandmarks = null;
+  lighting.reset();
+  lastLighting = -Infinity;
+  byId("lighting-status").textContent = "Lighting: waiting for video.";
+  byId("lighting-status").dataset.low = "false";
+  byId("lighting-status").removeAttribute("title");
+  updateExplanation(null);
   if (callback !== null) {
     if (video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(callback);
     else cancelAnimationFrame(callback);
@@ -414,10 +434,93 @@ function draw(landmarks, width, height) {
     overlay.height = height;
   }
   ctx.clearRect(0, 0, width, height);
-  if (!landmarks || !byId("mesh").checked) return;
+  if (!landmarks) return;
   ctx.fillStyle = "#a0f7cb";
   const size = Math.max(1.5, width / 550);
-  for (const p of landmarks.slice(0, 468)) ctx.fillRect(p.x * width, p.y * height, size, size);
+  if (byId("mesh").checked) {
+    for (const p of landmarks.slice(0, 468)) ctx.fillRect(p.x * width, p.y * height, size, size);
+  }
+  if (!byId("explain").checked) return;
+  const segment = (a, b, color) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(2, width / 400);
+    ctx.beginPath();
+    ctx.moveTo(landmarks[a].x * width, landmarks[a].y * height);
+    ctx.lineTo(landmarks[b].x * width, landmarks[b].y * height);
+    ctx.stroke();
+  };
+  const ids = new Set();
+  for (const eye of [LANDMARKS.rightEye, LANDMARKS.leftEye]) {
+    for (const [a, b] of [[eye.outer, eye.inner], [eye.top1, eye.bottom2], [eye.top2, eye.bottom1]]) {
+      segment(a, b, "#69e7e5"); ids.add(a); ids.add(b);
+    }
+  }
+  const mouth = LANDMARKS.mouth;
+  for (const [a, b] of [[mouth.innerTop, mouth.innerBottom], [mouth.innerLeft, mouth.innerRight]]) {
+    segment(a, b, "#ffc17a"); ids.add(a); ids.add(b);
+  }
+  ctx.font = `bold ${Math.max(11, width / 85)}px sans-serif`;
+  for (const id of ids) {
+    const p = landmarks[id];
+    ctx.save();
+    ctx.translate(p.x * width, p.y * height);
+    // The preview mirrors the canvas; reverse label text to keep it readable.
+    if (byId("mirror").checked) ctx.scale(-1, 1);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#101619";
+    ctx.strokeText(String(id), 4, -4);
+    ctx.fillStyle = "white";
+    ctx.fillText(String(id), 4, -4);
+    ctx.restore();
+  }
+}
+
+function updateExplanation(landmarks) {
+  if (!landmarks) {
+    for (const key of ["ear", "mar"]) byId(`explain-${key}`).textContent = "Waiting for a tracked face.";
+    return;
+  }
+  if (!byId("explain").checked) return;
+  const distance = (a, b) => Math.hypot((landmarks[a].x - landmarks[b].x) * video.videoWidth,
+    (landmarks[a].y - landmarks[b].y) * video.videoHeight);
+  const eyeText = (eye) => {
+    const a = distance(eye.top1, eye.bottom2), b = distance(eye.top2, eye.bottom1), w = distance(eye.outer, eye.inner);
+    return `(${format(a, 1)} + ${format(b, 1)}) / (2 × ${format(w, 1)}) = ${format(w > 0 ? (a + b) / (2 * w) : NaN, 3)}`;
+  };
+  const raw = computeMetrics(landmarks, { aspect: video.videoWidth / video.videoHeight });
+  byId("explain-ear").textContent = `Right eye: ${eyeText(LANDMARKS.rightEye)}. Left eye: ${eyeText(LANDMARKS.leftEye)}. Mean EAR: ${format(raw.ear, 3)}; closure threshold: ${format(settings.earThreshold, 3)}. Distances in pixels.`;
+  const m = LANDMARKS.mouth;
+  byId("explain-mar").textContent = `${format(distance(m.innerTop, m.innerBottom), 1)} / ${format(distance(m.innerLeft, m.innerRight), 1)} = ${format(raw.mar, 3)}; yawn threshold: ${format(settings.marThreshold, 3)}. Distances in pixels.`;
+}
+
+function updateLighting(time, landmarks) {
+  if (time - lastLighting < 250) return;
+  lastLighting = time;
+  const width = video.videoWidth, height = video.videoHeight;
+  // Fall back to the central view when tracking is lost, not the background edges.
+  let x = .25, y = .2, w = .5, h = .6;
+  if (landmarks) {
+    const points = landmarks.slice(0, 468);
+    const left = Math.max(0, Math.min(...points.map(p => p.x)));
+    const top = Math.max(0, Math.min(...points.map(p => p.y)));
+    const right = Math.min(1, Math.max(...points.map(p => p.x)));
+    const bottom = Math.min(1, Math.max(...points.map(p => p.y)));
+    x = left; y = top; w = right - left; h = bottom - top;
+  }
+  const label = byId("lighting-status");
+  if (!(w > 0 && h > 0)) { lighting.reset(); label.dataset.low = "false"; label.textContent = "Lighting: face region unavailable."; return; }
+  try {
+    lightContext.drawImage(video, x * width, y * height, w * width, h * height, 0, 0, 32, 32);
+    const brightness = meanLuma(lightContext.getImageData(0, 0, 32, 32).data);
+    const low = lighting.update(time, brightness);
+    label.dataset.low = String(low);
+    label.title = `Image brightness: ${format(brightness, 0)}/255. Low-light trigger: below 40 for 1 s. Brightness alone does not verify eye or mouth measurement accuracy.`;
+    label.textContent = low
+      ? "Low light · Monitoring continues"
+      : `Lighting: Normal${landmarks ? "" : " · No face tracked"}`;
+  } catch {
+    lighting.reset(); label.dataset.low = "false"; label.textContent = "Lighting check unavailable for this video.";
+  }
 }
 
 function schedule() {
@@ -486,6 +589,9 @@ function frame(browserTime, metadata) {
     geometric.reset();
   }
   lastTracking = Boolean(landmarks);
+  byId("tracking-warning").hidden = !tracking.update(now, lastTracking);
+  latestLandmarks = landmarks;
+  updateLighting(now, landmarks);
   updateCalibration(raw, now);
   const status = detector.update(now, !calibration && metrics ? { ...metrics, rawEar: raw.ear, rawPose: relative } : null, settings);
   for (const key of status.events) logEvent(now, key);
@@ -496,6 +602,7 @@ function frame(browserTime, metadata) {
   renderSignals(status);
   draw(landmarks, width, height);
   if (browserTime - lastDisplay >= 95) {
+    updateExplanation(landmarks);
     lastDisplay = browserTime;
     renderMetrics(metrics ? { ...metrics, ...poseSigns(metrics, byId("mirror").checked) } : null, status);
     byId("calibrate").disabled = !lastTracking || Boolean(calibration) || source === "sample";
@@ -514,6 +621,7 @@ byId("file").addEventListener("change", (event) => {
 byId("stop").addEventListener("click", () => stop());
 drivingMode.addEventListener("change", () => {
   const moving = drivingMode.value === "moving";
+  byId("mode-guidance").hidden = moving;
   detector.setDriving(moving);
   if (moving && source) prepareAudio();
   stopAlertSound();
@@ -567,7 +675,12 @@ byId("sound").addEventListener("change", () => {
   else stopAlertSound();
 });
 byId("mesh").addEventListener("change", () => {
-  if (!byId("mesh").checked) ctx.clearRect(0, 0, overlay.width, overlay.height);
+  draw(latestLandmarks, overlay.width, overlay.height);
+});
+byId("explain").addEventListener("change", () => {
+  byId("landmark-explanation").hidden = !byId("explain").checked;
+  updateExplanation(latestLandmarks);
+  draw(latestLandmarks, overlay.width, overlay.height);
 });
 byId("method").addEventListener("change", () => {
   neutral = null;
@@ -592,6 +705,8 @@ for (const key of Object.keys(DEFAULTS)) {
   });
 }
 byId("reset-settings").addEventListener("click", () => {
+  byId("explain").checked = false;
+  byId("landmark-explanation").hidden = true;
   Object.assign(settings, DEFAULTS);
   for (const [key, value] of Object.entries(DEFAULTS)) byId(key).value = value;
   for (const key of ["mesh", "mirror", "sound"]) byId(key).checked = true;
@@ -619,4 +734,12 @@ byId("export").addEventListener("click", () => {
   link.download = "drowsyguard-session.csv";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+byId("calibration-shortcut").addEventListener("click", (event) => {
+  event.preventDefault();
+  const heading = byId("settings-heading");
+  heading.tabIndex = -1;
+  heading.scrollIntoView({ behavior: "smooth", block: "start" });
+  heading.focus({ preventScroll: true });
 });
